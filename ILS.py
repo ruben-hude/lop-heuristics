@@ -2,9 +2,8 @@ import gurobipy as gp
 import numpy as np
 
 #matrice initiale
-M=np.array([[1, 2, 3],
-            [4, 5, 6],
-            [7, 8, 9]])
+M = np.loadtxt("instances\groupe_A\instance_001.txt", skiprows=1, dtype=int)
+
 #définition permutation
 def permute_matrix(M, permutation):
     return M[np.ix_(permutation, permutation)]
