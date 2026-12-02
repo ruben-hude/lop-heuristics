@@ -45,7 +45,7 @@ def perturbation(perm, k=4):
     return new_perm
 
 # 6. Boucle principale ILS
-def ils(M, max_iter=100, k_perturb=4):
+def ils(M, max_iter=100, k_perturb=1):
     # Solution initiale + première recherche locale
     current_perm = initial_solution(M)
     current_val = objective_function(M, current_perm)
