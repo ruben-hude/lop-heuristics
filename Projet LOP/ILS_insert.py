@@ -1,5 +1,6 @@
 import gurobipy as gp
 import numpy as np
+import matplotlib.pyplot as plt
 
 #matrice initiale
 M = np.loadtxt("Projet LOP/instances/groupe_A/instance_001.txt", skiprows=1, dtype=int)
@@ -48,10 +49,12 @@ def insert(permutation, i, j):
 
     return voisin
 
-def perturbation(permutation):
+def perturbation(permutation, k):
     new_perm = permutation.copy()
     n = len(new_perm)
-    new_perm = insert(new_perm, np.random.randint(n), np.random.randint(n))
+    for _ in range(k):
+        i, j = np.random.choice(n, size=2, replace=False)
+        new_perm = insert(new_perm, i, j)
     return new_perm
 
 #On fait la recherhce locale
@@ -80,15 +83,18 @@ def local_serch(M, permutation):
     return current
 
 #ILS
-def ILS(M, max_itération = 10) :
+def ILS(M, max_itération ) :
     current = initial_solution(M)
     current = local_serch(M, current)
 
     best = current.copy()
     best_score = objective_function(M, best)
+    hist_best = [best_score]
+    hist_current = [best_score]
 
     for interation in range(max_itération):
-        current= perturbation(current)
+        current= perturbation(current, k=10)
+        current = local_serch(M, current)
         current_score = objective_function(M, current)
 
         if current_score > best_score :
@@ -96,12 +102,25 @@ def ILS(M, max_itération = 10) :
             best_score = current_score
 
         print (f"Itération {interation +1} : Meilleur Score = {best_score}")
-    return best, best_score
+        hist_best.append(best_score)
+        hist_current.append(current_score)
+    return best, best_score, hist_best, hist_current
 
-#Exécution de l'algo ILS
-best_solution, best_score = ILS(M, max_itération = 10)
+# Exécution de l'algo ILS
+best_solution, best_score, hist_best, hist_current = ILS(M, max_itération=50)
+
 print("\n=======RESULTAT=======")
 print("La meilleure permutation :", best_solution)
-print("Matrice finale :")
-print("Le meilleur scroe :", best_score)
-print(permute_matrix(M, best_solution))
+print("Le meilleur score :", best_score)
+
+# --- Affichage du graphe ---
+plt.figure(figsize=(10, 5))
+plt.plot(hist_current, label="Score après perturbation + recherche locale", marker="o", linestyle="--", alpha=0.6)
+plt.plot(hist_best, label="Meilleur score trouvé", marker="o", linewidth=2)
+
+plt.title("Évolution des solutions (ILS avec Insert)")
+plt.xlabel("Itérations")
+plt.ylabel("Valeur objective")
+plt.legend()
+plt.grid(True)
+plt.show()
