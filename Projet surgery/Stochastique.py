@@ -7,7 +7,7 @@ from gurobipy import GRB
 # ==========================================
 # 1. CHARGEMENT DES DONNÉES
 # ==========================================
-file_path = "surgery_data.xlsx"
+file_path = "Projet surgery\surgery_data.xlsx"
 df_patients = pd.read_excel(file_path, sheet_name='Patients')
 df_specs = pd.read_excel(file_path, sheet_name='Specialties')
 

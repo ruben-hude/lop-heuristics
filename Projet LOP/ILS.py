@@ -1,62 +1,81 @@
-import gurobipy as gp
 import numpy as np
+import time
 
-#matrice initiale
-M = np.loadtxt("instances\groupe_A\instance_001.txt", skiprows=1, dtype=int)
+# 1. Chargement de l'instance (utilisez r"..." pour éviter les bugs avec les "\")
+M = np.loadtxt("Projet LOP\instances\groupe_A\instance_001.txt", skiprows=1, dtype=int)
 
-#définition permutation
-def permute_matrix(M, permutation):
-    return M[np.ix_(permutation, permutation)]
+# 2. Fonction objectif (somme du triangle supérieur strict)
+def objective_function(M, permutation):
+    M_perm = M[np.ix_(permutation, permutation)]
+    return int(np.triu(M_perm, k=1).sum())
 
-#fonction objective ( somme coeff dans le triangle supp droit)
-def objective_function(M):
-    n = M.shape[0]
-    total_cost = 0
-    for i in range(n):
-        for j in range(i + 1, n):
-            total_cost += M[i, j]
-    return total_cost
-
-#Générer solution initiale 
+# 3. Solution initiale aléatoire
 def initial_solution(M):
-    n = M.shape[0]
-    permutation = np.random.permutation(n)
-    return permutation
+    return np.random.permutation(M.shape[0])
 
-# Perturbation
-def perturbation(permutation):
-    return permutation.copy()
+# 4. Recherche locale :
+# 
+# échanges d'éléments voisins (adjacents)
+def local_search(M, perm, current_val):
+    n = len(perm)
+    perm = perm.copy()
+    improved = True
 
-#Recherche locale
-def local_search(M, permutation):
-    return permutation.copy()
-# Acceptation
-def acceptation(M, perm_actuelle, perm_candidate):
-    if objective_function(M, perm_candidate) > objective_function(M, perm_actuelle):
-        return perm_candidate
-    return perm_actuelle
+    while improved:
+        improved = False
+        for i in range(n - 1):
+            u, v = perm[i], perm[i + 1]
+            # Gain exact si on inverse u et v
+            delta = M[v, u] - M[u, v]
 
-# Boucle
-permutation = initial_solution(M)
-permutation = local_search(M, permutation)
+            if delta > 0:
+                perm[i], perm[i + 1] = v, u
+                current_val += delta
+                improved = True
 
-iteration = 0
-max_iterations = 10
+    return perm, current_val
 
-while iteration < max_iterations:
-    # Perturbation
-    perm_p = perturbation(permutation)
-    # Recherche locale
-    perm_ls = local_search(M, perm_p)
-    # Acceptation
-    permutation = acceptation(M, permutation, perm_ls)
-    
-    iteration += 1
+# 5. Perturbation : k échanges (swaps) aléatoires
+def perturbation(perm, k=4):
+    new_perm = perm.copy()
+    n = len(new_perm)
+    for _ in range(k):
+        i, j = np.random.choice(n, size=2, replace=False)
+        new_perm[i], new_perm[j] = new_perm[j], new_perm[i]
+    return new_perm
 
-# Test
-M_perm = permute_matrix(M, permutation)
+# 6. Boucle principale ILS
+def ils(M, max_iter=100, k_perturb=4):
+    # Solution initiale + première recherche locale
+    current_perm = initial_solution(M)
+    current_val = objective_function(M, current_perm)
+    current_perm, current_val = local_search(M, current_perm, current_val)
 
-print("Permutation :", permutation)
-print("Matrice permutée :")
-print(M_perm)
-print("Valeur objective :", objective_function(M_perm))
+    best_perm = current_perm.copy()
+    best_val = current_val
+
+    for it in range(max_iter):
+        # Perturbation
+        cand_perm = perturbation(current_perm, k=k_perturb)
+        cand_val = objective_function(M, cand_perm)
+
+        # Recherche locale
+        cand_perm, cand_val = local_search(M, cand_perm, cand_val)
+
+        # Critère d'acceptation (on garde si meilleur)
+        if cand_val > best_val:
+            best_val = cand_val
+            best_perm = cand_perm.copy()
+            current_perm = cand_perm.copy()
+            current_val = cand_val
+
+    return best_perm, best_val
+
+# --- Test ---
+t0 = time.time()
+best_perm, best_val = ils(M, max_iter=50, k_perturb=4)
+t1 = time.time()
+
+print(f"Meilleure valeur objective : {best_val}")
+print(f"Temps d'exécution : {t1 - t0:.2f} s")
+print("Meilleure permutation :", best_perm)
