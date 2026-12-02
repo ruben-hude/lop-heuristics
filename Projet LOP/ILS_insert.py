@@ -1,40 +1,37 @@
-import gurobipy as gp
 import numpy as np
+import time
 import matplotlib.pyplot as plt
 
-#matrice initiale
+# 1. Chargement de l'instance
 M = np.loadtxt("Projet LOP/instances/groupe_A/instance_001.txt", skiprows=1, dtype=int)
 
-#définition permutation
-def permute_matrix(M, permutation):
-    return M[np.ix_(permutation, permutation)]
-
-#fonction objective ( somme coeff dans le triangle supp droit)
+# 2. Fonction objectif (somme du triangle supérieur strict)
 def objective_function(M, permutation):
     M_perm = M[np.ix_(permutation, permutation)]
     return int(np.triu(M_perm, k=1).sum())
 
-#Générer solution initiale (mettre le max en haut à droite?)
+# 3. Solution initiale aléatoire
 def initial_solution(M):
-    n = M.shape[0]
-    permutation = np.random.permutation(n)
-    return permutation
+    return np.random.permutation(M.shape[0])
 
-#Recherche locale
-# Test
-permutation = initial_solution(M)
+# 4. Recherche locale : échanges d'éléments voisins (adjacents)
+def local_search(M, perm, current_val):
+    n = len(perm)
+    perm = perm.copy()
+    improved = True
 
-print("Permutation :", permutation)
-print("Matrice permutée :")
-print(permute_matrix(M, permutation))
+    while improved:
+        improved = False
+        for i in range(n - 1):
+            u, v = perm[i], perm[i + 1]
+            delta = M[v, u] - M[u, v]
 
-print("Valeur objective :",
-      objective_function(M, permutation))
+            if delta > 0:
+                perm[i], perm[i + 1] = v, u
+                current_val += delta
+                improved = True
 
-#While:
-    # Pertubation
-    # Recherche locale
-    # Acceptation
+    return perm, current_val
 
 #on va définir comment le mouvement "Insert" doit agir
 def insert(permutation, i, j):
@@ -57,68 +54,54 @@ def perturbation(permutation, k):
         new_perm = insert(new_perm, i, j)
     return new_perm
 
-#On fait la recherhce locale
-def local_serch(M, permutation):
-    current = permutation.copy()
-    n = len(current)
-    improved = True 
+# 6. Boucle principale ILS (modifiée pour sauvegarder l'historique)
+def ils(M, max_iter, k_perturb):
+    current_perm = initial_solution(M)
+    current_val = objective_function(M, current_perm)
+    current_perm, current_val = local_search(M, current_perm, current_val)
 
-    while improved :
-        improved = False
+    best_perm = current_perm.copy()
+    best_val = current_val
 
-        #on construit tous les mouvement "insert"
-        mouvement = [(i,j) for i in range(n)
-                            for j in range(n) if i != j]
-        
-        #introduction d'aléatoire dans le parcours
-        np.random.shuffle(mouvement)
-        for i, j in mouvement :
-            voisin = insert(current, i, j)
+    # Listes pour stocker l'historique des scores
+    historique_best = [best_val]
+    historique_cand = [current_val]
 
-        #comparaison des scores
-        if objective_function(M,voisin) > objective_function(M, current) :
-            current = voisin
-            improved = True
-            break
-    return current
+    for it in range(max_iter):
+        # Perturbation
+        cand_perm = perturbation(current_perm, k=k_perturb)
+        cand_val = objective_function(M, cand_perm)
 
-#ILS
-def ILS(M, max_itération ) :
-    current = initial_solution(M)
-    current = local_serch(M, current)
+        # Recherche locale
+        cand_perm, cand_val = local_search(M, cand_perm, cand_val)
 
-    best = current.copy()
-    best_score = objective_function(M, best)
-    hist_best = [best_score]
-    hist_current = [best_score]
+        # Critère d'acceptation
+        if cand_val > best_val:
+            best_val = cand_val
+            best_perm = cand_perm.copy()
+            current_perm = cand_perm.copy()
+            current_val = cand_val
 
-    for interation in range(max_itération):
-        current= perturbation(current, k=10)
-        current = local_serch(M, current)
-        current_score = objective_function(M, current)
+        # Enregistrement des valeurs de l'itération
+        historique_best.append(best_val)
+        historique_cand.append(cand_val)
 
-        if current_score > best_score :
-            best = current.copy()
-            best_score = current_score
+    return best_perm, best_val, historique_best, historique_cand
 
-        print (f"Itération {interation +1} : Meilleur Score = {best_score}")
-        hist_best.append(best_score)
-        hist_current.append(current_score)
-    return best, best_score, hist_best, hist_current
+# --- Test ---
+t0 = time.time()
+best_perm, best_val, hist_best, hist_cand = ils(M, max_iter=500, k_perturb=1)
+t1 = time.time()
 
-# Exécution de l'algo ILS
-best_solution, best_score, hist_best, hist_current = ILS(M, max_itération=50)
-
-print("\n=======RESULTAT=======")
-print("La meilleure permutation :", best_solution)
-print("Le meilleur score :", best_score)
+print(f"Meilleure valeur objective : {best_val}")
+print(f"Temps d'exécution : {t1 - t0:.2f} s")
 
 # --- Affichage du graphe ---
 plt.figure(figsize=(10, 5))
-plt.plot(hist_current, label="Score après perturbation + recherche locale", marker="o", linestyle="--", alpha=0.6)
-plt.plot(hist_best, label="Meilleur score trouvé", marker="o", linewidth=2)
+plt.plot(hist_cand, label="Solution candidate (après recherche locale)", alpha=0.6, linestyle="--")
+plt.plot(hist_best, label="Meilleure solution trouvée", linewidth=2)
 
-plt.title("Évolution des solutions (ILS avec Insert)")
+plt.title("Évolution de la valeur objective au cours de l'ILS")
 plt.xlabel("Itérations")
 plt.ylabel("Valeur objective")
 plt.legend()

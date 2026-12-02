@@ -78,7 +78,7 @@ def ils(M, max_iter, k_perturb):
 
 # --- Test ---
 t0 = time.time()
-best_perm, best_val, hist_best, hist_cand = ils(M, max_iter=200, k_perturb=3)
+best_perm, best_val, hist_best, hist_cand = ils(M, max_iter=500, k_perturb=1)
 t1 = time.time()
 
 print(f"Meilleure valeur objective : {best_val}")
