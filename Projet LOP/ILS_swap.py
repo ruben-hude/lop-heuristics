@@ -2,7 +2,7 @@ import numpy as np
 import time
 
 # 1. Chargement de l'instance (utilisez r"..." pour éviter les bugs avec les "\")
-M = np.loadtxt("Projet LOP\instances\groupe_A\instance_001.txt", skiprows=1, dtype=int)
+M = np.loadtxt("Projet LOP/instances/groupe_A/instance_001.txt", skiprows=1, dtype=int)
 
 # 2. Fonction objectif (somme du triangle supérieur strict)
 def objective_function(M, permutation):
