@@ -10,12 +10,9 @@ def permute_matrix(M, permutation):
 
 #fonction objective ( somme coeff dans le triangle supp droit)
 def objective_function(M, permutation):
-    n = M.shape[0]
-    total_cost = 0
-    for i in range(n):
-        for j in range(i + 1, n):
-            total_cost += M[i, j]
-    return total_cost
+    M_perm = M[np.ix_(permutation, permutation)]
+    return int(np.triu(M_perm, k=1).sum())
+
 #Générer solution initiale (mettre le max en haut à droite?)
 def initial_solution(M):
     n = M.shape[0]
@@ -51,6 +48,12 @@ def insert(permutation, i, j):
 
     return voisin
 
+def perturbation(permutation):
+    new_perm = permutation.copy()
+    n = len(new_perm)
+    new_perm = insert(new_perm, np.random.randint(n), np.random.randint(n))
+    return new_perm
+
 #On fait la recherhce locale
 def local_serch(M, permutation):
     current = permutation.copy()
@@ -85,7 +88,7 @@ def ILS(M, max_itération = 10) :
     best_score = objective_function(M, best)
 
     for interation in range(max_itération):
-        current = local_serch(M, current)
+        current= perturbation(current)
         current_score = objective_function(M, current)
 
         if current_score > best_score :
