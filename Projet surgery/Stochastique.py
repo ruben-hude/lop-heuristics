@@ -123,14 +123,14 @@ def solve_stochastic_saa(n_scenarios=50, sampling_method="LHS", env=None, time_l
 # ==========================================
 # 4. EXÉCUTION
 # ==========================================
+if __name__ == "__main__":
+    env = None
 
-env = None
+    plan_saa = solve_stochastic_saa(n_scenarios=50, sampling_method="LHS", env=env)
 
-plan_saa = solve_stochastic_saa(n_scenarios=50, sampling_method="LHS", env=env)
-
-if plan_saa:
-    print(f"Coût objectif SAA (Z_SAA) : {plan_saa['obj_val']:,.2f} €")
-    for j in J:
-        spec = plan_saa['y'].get(j, "FERMÉ")
-        ot = plan_saa['o'].get(j, 0.0)
-        print(f"  Jour {j} | Spécialité : {spec:<10} | Heures sup planifiées : {ot:.2f} h")
+    if plan_saa:
+        print(f"Coût objectif SAA (Z_SAA) : {plan_saa['obj_val']:,.2f} €")
+        for j in J:
+            spec = plan_saa['y'].get(j, "FERMÉ")
+            ot = plan_saa['o'].get(j, 0.0)
+            print(f"  Jour {j} | Spécialité : {spec:<10} | Heures sup planifiées : {ot:.2f} h")

@@ -34,12 +34,18 @@ def local_search(M, perm, current_val):
     return perm, current_val
 
 # 5. Perturbation : k échanges (swaps) aléatoires
+# def perturbation(perm, k):
+#     new_perm = perm.copy()
+#     n = len(new_perm)
+#     for _ in range(k):
+#         i = np.random.randint(1, n)
+#         new_perm = np.concatenate((new_perm[i:], new_perm[:i]))
+#     return new_perm
+
 def perturbation(perm, k):
     new_perm = perm.copy()
     n = len(new_perm)
-    for _ in range(k):
-        i, j = np.random.choice(n, size=2, replace=False)
-        new_perm[i], new_perm[j] = new_perm[j], new_perm[i]
+    
     return new_perm
 
 # 6. Boucle principale ILS (modifiée pour sauvegarder l'historique)
@@ -78,7 +84,7 @@ def ils(M, max_iter, k_perturb):
 
 # --- Test ---
 t0 = time.time()
-best_perm, best_val, hist_best, hist_cand = ils(M, max_iter=500, k_perturb=1)
+best_perm, best_val, hist_best, hist_cand = ils(M, max_iter=500, k_perturb=5)
 t1 = time.time()
 
 print(f"Meilleure valeur objective : {best_val}")

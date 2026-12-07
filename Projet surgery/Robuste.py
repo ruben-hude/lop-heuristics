@@ -109,15 +109,15 @@ def solve_robust_bertsimas_sim(Gamma=3.0, env=None, time_limit=60):
 # ==========================================
 # 3. EXÉCUTION
 # ==========================================
+if __name__ == "__main__":
+    env = None
 
-env = None
+    GAMMA = 3.0
+    plan_rob = solve_robust_bertsimas_sim(Gamma=GAMMA, env=env)
 
-GAMMA = 3.0
-plan_rob = solve_robust_bertsimas_sim(Gamma=GAMMA, env=env)
-
-if plan_rob:
-    print(f"Coût optimal Robuste (Gamma = {GAMMA}) : {plan_rob['obj_val']:,.2f} €")
-    for j in J:
-        spec = plan_rob['y'].get(j, "FERMÉ")
-        ot = plan_rob['o'].get(j, 0.0)
-        print(f"  Jour {j} | Spécialité : {spec:<10} | Heures sup planifiées : {ot:.2f} h")
+    if plan_rob:
+        print(f"Coût optimal Robuste (Gamma = {GAMMA}) : {plan_rob['obj_val']:,.2f} €")
+        for j in J:
+            spec = plan_rob['y'].get(j, "FERMÉ")
+            ot = plan_rob['o'].get(j, 0.0)
+            print(f"  Jour {j} | Spécialité : {spec:<10} | Heures sup planifiées : {ot:.2f} h")
