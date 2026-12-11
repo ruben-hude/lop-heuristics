@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
 
-# Import dynamique des données et des modèles Gurobi
+
 from Robuste import (
     I, J, S, t, delta, req_s, CF, CO, gamma, H, O_max, RHO,
     solve_robust_bertsimas_sim
@@ -10,7 +10,7 @@ from Robuste import (
 from Stochastique import solve_stochastic_saa
 
 # ==========================================================
-# 1. PARAMÈTRES DE SIMULATION ET STYLE GRAPHIQUE
+# 1. PARAMÈTRES ET GRAPHIQUE
 # ==========================================================
 N_SIM = 10000
 rng = np.random.default_rng(12345)
@@ -91,7 +91,7 @@ def evaluate_plan(plan, xi_matrix, label=""):
     return summary, pd.DataFrame(day_stats)
 
 # ==========================================================
-# 3. FONCTIONS DE GÉNÉRATION DES 5 GRAPHIQUES (100 % DYNAMIQUES)
+# 3. PLOT DES GRAPHIQQUES
 # ==========================================================
 def plot_data_overview():
     specs_sorted = sorted(S)
@@ -172,7 +172,7 @@ def plot_uniform_results(df_unif):
     plt.savefig('fig_uniform.png', dpi=300)
     plt.close()
 
-
+#stress test
 def plot_stress_test(df_unif, df_stress):
     models_lbl  = [m.replace(" (", "\n(") for m in df_unif['Modèle']]
     mean_unif   = df_unif['Moyen (€)'].values / 1000.0
@@ -190,7 +190,6 @@ def plot_stress_test(df_unif, df_stress):
     for b, val in zip(b2, mean_stress):
         ax.text(b.get_x() + b.get_width() / 2, val + 0.3, f"{val:.1f}k", ha='center', va='bottom', fontsize=7.8, color=HEX_RUST, fontweight='bold')
 
-    # Annotation dynamique sur le meilleur modèle en stress-test
     best_idx = int(np.argmin(mean_stress))
     delta_eur = (mean_stress[best_idx] - mean_unif[best_idx]) * 1000
     y_max = max(mean_stress) * 1.15
@@ -228,7 +227,6 @@ def plot_daily_diagnostic(df_day_saa, df_day_r5):
     ax.bar(x - w / 2, risk_saa, width=w, color=HEX_RUST, alpha=0.88, label='SAA (LHS 50)')
     ax.bar(x + w / 2, risk_r5,  width=w, color=HEX_NAVY, label='Robuste (Γ=5)')
 
-    # Annotations dynamiques sur les pics de risque
     idx_saa = int(np.argmax(risk_saa))
     spec_saa = df_day_saa.loc[idx_saa, 'Spécialité']
     ax.annotate(
@@ -291,7 +289,7 @@ def plot_convergence(df_conv):
 
 
 # ==========================================================
-# 4. EXÉCUTION COMPLÈTE (SOLVEURS + SIMULATIONS + GRAPHIQUES)
+# 4. EXÉCUTION 
 # ==========================================================
 if __name__ == "__main__":
     print("Résolution des modèles en cours...")
@@ -352,8 +350,8 @@ if __name__ == "__main__":
     print("\n=== 4. CONVERGENCE SAA : CMC vs LHS ===")
     print(df_conv.to_string(index=False))
 
-    # --- D. Génération automatique des 5 graphiques ---
-    print("\nGénération des 5 graphiques...")
+    # --- D. Génération automatique des graphiques ---
+    print("\nGénération des graphiques...")
     plot_data_overview()
     plot_uniform_results(df_unif)
     plot_stress_test(df_unif, df_stress)

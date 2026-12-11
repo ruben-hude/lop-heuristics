@@ -31,7 +31,7 @@ O_max = 2.0      # Plafond légal d'heures sup (h)
 RHO = 2000.0     # Pénalité unitaire de dépassement non planifié (€/h)
 
 # ==========================================
-# 2. MODÈLE ROBUSTE (Bertsimas & Sim dualisé)
+# 2. MODÈLE ROBUSTE 
 # ==========================================
 def solve_robust_bertsimas_sim(Gamma=3.0, env=None, time_limit=60):
     """

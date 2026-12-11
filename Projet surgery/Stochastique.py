@@ -43,7 +43,7 @@ def generate_scenarios(n_scenarios, method="CMC", seed=43):
         sampler = qmc.LatinHypercube(d=n_patients, seed=seed)
         U = sampler.random(n=n_scenarios)
     else:
-        raise ValueError("Méthode non reconnue : choisir 'CMC' ou 'LHS'.")
+        raise ValueError("tu dois choisir 'CMC' ou 'LHS'.")
 
     # Inversion de la loi uniforme sur [0, delta_i]
     t_omega = {
@@ -54,7 +54,7 @@ def generate_scenarios(n_scenarios, method="CMC", seed=43):
     return t_omega
 
 # ==========================================
-# 3. MODÈLE STOCHASTIQUE (SAA)
+# 3. MODÈLE STOCHASTIQUE 
 # ==========================================
 def solve_stochastic_saa(n_scenarios=50, sampling_method="LHS", env=None, time_limit=60):
     t_omega = generate_scenarios(n_scenarios, method=sampling_method)
@@ -71,7 +71,7 @@ def solve_stochastic_saa(n_scenarios=50, sampling_method="LHS", env=None, time_l
     o = m.addVars(J, S, lb=0.0, name="o")
     u = m.addVars(Omega, J, S, lb=0.0, name="u")
 
-    # Fonction objectif : Z_SAA
+    # Fonction objectif 
     cost_stage1 = gp.quicksum(
         gamma[j] * (CF[s] * y[j, s] + CO[s] * o[j, s])
         for j in J for s in S
