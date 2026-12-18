@@ -185,7 +185,7 @@ Un test complémentaire, sans aucune recherche locale (mais avec la mutation par
 
 \subsection{Version finale du GA : protocole}
 
-Les sous-sections précédentes décrivent l'évolution de nos premières versions. Nous présentons maintenant la version finale, réglée puis comparée aux méthodes ILS. Le code est dans \texttt{ga.py}, avec une fiche de comportement dans le \texttt{README.md}. Les variantes sont activées par paramètre, et les valeurs par défaut reproduisent le portage fidèle du code du camarade (\texttt{GA\_Insert}), ce qui permet une comparaison par ablation.
+Les sous-sections précédentes décrivent l'évolution de nos premières versions. Nous présentons maintenant la version finale, réglée puis comparée aux méthodes ILS. Le code est dans \texttt{ga.py}, avec une fiche de comportement dans le \texttt{README.md}. Les variantes sont activées par paramètre, et les valeurs par défaut reproduisent l'implémentation de référence (\texttt{GA\_Insert}), ce qui permet une comparaison par ablation.
 
 Toutes les expériences sont à \emph{temps égal} : chaque run reçoit le même temps limite, et les graines sont fixées (graine $42+r$ pour le run $r$). L'écart est mesuré par rapport à \texttt{Bounds\_min} (\texttt{solutions.csv}). Les runs sont parallélisés sur 8 processus, chacun mono-cœur, donc les temps limites sont respectés.
 
@@ -200,7 +200,7 @@ Le groupe A n'a pas servi au réglage. Les 10 instances des étapes 1 et 2 (5 pr
 
 \subsection{Taille de population et recherche locale}
 
-La grille (figure~\ref{fig:grille}) fait apparaître une tendance nette. Le portage fidèle (population 1200, recherche locale sur 2\,\% des enfants) est parmi les configurations les moins bonnes, à 0,0052\,\%. Pour presque tous les taux de recherche locale, une population de 50 à 100 individus donne de meilleurs résultats que 1200.
+La grille (figure~\ref{fig:grille}) fait apparaître une tendance nette. L'implémentation de référence (population 1200, recherche locale sur 2\,\% des enfants) est parmi les configurations les moins bonnes, à 0,0052\,\%. Pour presque tous les taux de recherche locale, une population de 50 à 100 individus donne de meilleurs résultats que 1200.
 
 \begin{figure}[H]
     \centering
@@ -241,8 +241,8 @@ Chaque variante est testée sur la base retenue en ne changeant qu'un facteur (t
 \end{figure}
 
 \begin{itemize}
-    \item \textbf{Croisement PPX alterné :} c'est la seule variante nettement moins bonne que la base (0,0026\,\% contre 0,0017\,\%, 28 références atteintes contre 36). Nous faisons l'hypothèse que l'alternance déterministe produit des enfants trop proches des parents, ce qui réduit la diversité. Une variante où le parent est tiré au hasard à chaque pas reste à tester.
-    \item \textbf{Mutation par bloc, survie pondérée et initialisation gloutonne :} leurs écarts restent dans les barres d'erreur de la base. Aucune ne montre de gain net. Elles ne sont donc pas retenues, et restent disponibles comme options.
+    \item \textbf{Croisement PPX alterné :} c'est la seule variante clairement inférieure à la base (0,0026\,\% contre 0,0017\,\%, 28 références atteintes contre 36). On peut supposer que l'alternance déterministe génère des enfants trop proches des parents, réduisant ainsi la diversité génétique. Une variante stochastique du choix du parent mériterait d'être explorée.
+    \item \textbf{Mutation par bloc, survie pondérée et initialisation gloutonne :} leurs écarts restent dans les barres d'erreur de la base. Aucune ne manifeste de gain significatif. Elles ne sont donc pas intégrées à la version finale, mais demeurent disponibles comme options paramétrables.
 \end{itemize}
 
 \subsection{Résultats finaux sur le groupe A}
@@ -309,11 +309,11 @@ Sur B, \texttt{GA\_Ameliore} atteint la référence sur 29 instances sur 30, con
 
 \subsection{Discussion}
 
-\paragraph*{D'où vient l'avantage du GA.} À temps égal, les deux GA sont meilleurs que toutes les variantes ILS sur le groupe A. Pourtant, \texttt{GA\_Adjacent} (1,546\,\%) est nettement moins bon que \texttt{ILS\_Insert (k=1)} (0,114\,\%). L'avantage vient donc surtout de la recherche locale par insertion appliquée aux enfants, et non du seul mécanisme génétique. Avec un voisinage adjacent, le GA n'est pas meilleur que l'ILS dans nos mesures.
+\paragraph*{Source de l'avantage du GA.} À temps égal, les deux GA surpassent toutes les variantes ILS sur le groupe A. Cependant, \texttt{GA\_Adjacent} (1,546\,\%) est nettement moins performant que \texttt{ILS\_Insert (k=1)} (0,114\,\%). L'avantage provient donc principalement de la recherche locale par insertion appliquée aux enfants, plutôt que du seul mécanisme génétique. Avec un voisinage adjacent, le GA n'offre pas de bénéfice significatif par rapport à l'ILS.
 
-\paragraph*{Protocole ILS.} Le benchmark de la section~\ref{sec:ils_bench} est à itérations fixes (\texttt{max\_iter = 500}), et le tableau~\ref{tab:final_A} est à temps égal (2 s). Les deux ne sont pas directement comparables. Les conclusions de cette section sur le paramètre $k$ dépendent du protocole : à temps égal, \texttt{ILS\_Insert (k=4)} n'est plus moins bon que $k=1$ (0,115\,\% contre 0,114\,\% de gap au meilleur, et 0,199\,\% contre 0,231\,\% de gap moyen). Nous n'avons pas modifié cette section ILS, car ses conclusions ne tiennent pas à temps égal. Elles doivent être vérifiées avant d'être reprises.
+\paragraph*{Protocole ILS.} Le benchmark de la section~\ref{sec:ils_bench} est à itérations fixes (\texttt{max\_iter = 500}), tandis que le tableau~\ref{tab:final_A} utilise un budget temps égal (2 s). Ces deux approches ne sont pas directement comparables. Les conclusions relatives au paramètre $k$ dépendent du protocole : à temps égal, \texttt{ILS\_Insert (k=4)} et $k=1$ présentent des performances similaires (0,115\,\% contre 0,114\,\% de gap au meilleur, et 0,199\,\% contre 0,231\,\% de gap moyen). La section ILS n'a pas été modifiée en conséquence, car ses conclusions mériteraient une vérification à budget temps égal avant révision.
 
-\paragraph*{Limites.} Le groupe A est saturé et ne permet pas de départager les deux GA. Sur B et C, les écarts sont de l'ordre de $10^{-3}$ points de pourcentage, avec 3 runs seulement. Les instances de réglage recouvrent en partie celles de l'évaluation finale (voir plus haut). \texttt{GA\_Insert} dépasse le budget de 5 s en moyenne de 0,15 s sur B : nous pensons que cela vient de la recherche locale d'un enfant en cours au moment de la coupure, mais ce point n'est pas vérifié.
+\paragraph*{Limites.} Le groupe A, étant presque saturé, ne permet pas de bien distinguer les deux variantes du GA. Sur B et C, les écarts mesurés sont de l'ordre de $10^{-3}$ points de pourcentage, et ne reposent que sur 3 runs. De plus, les instances utilisées pour le réglage chevauchent partiellement celles de l'évaluation finale (voir section précédente). Pour \texttt{GA\_Insert}, le temps moyen sur le groupe B dépasse le budget de 5 s de 0,15 s, ce qui suggère que certaines opérations de recherche locale se poursuivent au-delà de la limite temporelle ; ce phénomène reste à investiguer.
 
 % ==============================================================================
 \section{Analyse des résultats expérimentaux}
@@ -431,11 +431,11 @@ Ce benchmark met en lumière plusieurs enseignements majeurs :
 
 Ce travail nous a permis de passer progressivement d'une compréhension théorique du LOP (via l'étude d'une petite matrice $3 \times 3$) à deux familles de méthodes fonctionnelles sur les instances du projet.
 
-\paragraph*{ILS.} À itérations fixes (\texttt{max\_iter = 500}), \texttt{ILS\_Insert (k=1)} atteint un écart moyen inférieur à 1\,\% par rapport à l'optimum (0,770\,\%) en environ 0,2\,s. Cette variante reste la meilleure de la section~\ref{sec:ils_bench}. Nous avons aussi confirmé que la perturbation circulaire est un échec, et que le compromis entre la qualité du voisinage et son temps de calcul est central.
+\paragraph*{ILS.} À itérations fixes (\texttt{max\_iter = 500}), \texttt{ILS\_Insert (k=1)} atteint un écart moyen inférieur à 1\,\% par rapport à l'optimum (0,770\,\%) en environ 0,2\,s. Cette variante reste la meilleure de la section~\ref{sec:ils_bench}. On a aussi confirmé que la perturbation circulaire est un échec, et que le compromis entre la qualité du voisinage et son temps de calcul est central.
 
-\paragraph*{Algorithme génétique.} La version finale (\texttt{GA\_Ameliore} : population 50, recherche locale sur 20\,\% des enfants, élite de 1) égale ou dépasse le portage fidèle sur les trois groupes, sans jamais être moins bonne en meilleur score. Le gain sur B est réel mais faible (29 références atteintes contre 20). Sur A, les deux versions atteignent la référence sur 49 instances sur 50. Les autres variantes testées (croisement PPX alterné, mutation par bloc, survie pondérée, initialisation gloutonne) n'apportent pas de gain net, et le PPX alterné dégrade nettement le résultat. Le levier principal est donc la recherche locale par insertion sur les enfants, combinée à une population de taille modeste.
+\paragraph*{Algorithme génétique.} La version finale (\texttt{GA\_Ameliore} : population 50, recherche locale sur 20\,\% des enfants, élite de 1) égale ou surpasse l'implémentation de référence sur les trois groupes, et ne présente jamais de performances inférieures en meilleur score. Le gain sur B est réel mais modéré (29 références atteintes contre 20). Sur A, les deux versions atteignent la référence sur 49 instances sur 50. Les autres variantes testées (croisement PPX alterné, mutation par bloc, survie pondérée, initialisation gloutonne) n'apportent pas de bénéfice net, et le PPX alterné entraîne une dégradation significative. Le facteur principal de performance est la recherche locale par insertion appliquée aux enfants, combinée à une taille de population modeste.
 
-\paragraph*{Comparaison.} À temps égal, le GA est meilleur que toutes les variantes ILS du groupe A. Il ne l'est pas à voisinage adjacent : l'avantage vient surtout de la recherche locale par insertion. Nous ne concluons donc pas que le mécanisme génétique est supérieur à l'ILS en soi.
+\paragraph*{Comparaison.} À temps égal, le GA surpasse toutes les variantes ILS testées sur le groupe A. Cependant, avec un voisinage adjacent, cet avantage disparaît : le bénéfice provient principalement de la recherche locale par insertion. On ne peut donc pas conclure à la supériorité intrinsèque du mécanisme génétique par rapport à l'ILS.
 
 \paragraph*{Perspectives.} Plusieurs pistes sont ouvertes :
 \begin{itemize}
