@@ -6,7 +6,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from ga import genetic_algorithm
+from ga import genetic_algorithm, greedy_order, ppx_child
 from ils import ils
 from lop import (
     INSTANCES_DIR,
@@ -85,6 +85,45 @@ class LopTests(unittest.TestCase):
             self.assertEqual(val, objective(self.M, perm))
             self.assertEqual(len(history), 10)
             self.assertEqual(history, sorted(history))
+
+    def test_ppx_child_preserves_parent_relative_order(self):
+        rng = np.random.default_rng(6)
+        a, b = rng.permutation(self.n), rng.permutation(self.n)
+        child = ppx_child(a, b)
+        self.assertTrue(is_permutation(child, self.n))
+        self.assertEqual(ppx_child(a, a).tolist(), a.tolist())
+        self.assertEqual(child[0], a[0])
+        self.assertEqual(ppx_child(b, a)[0], b[0])
+
+    def test_greedy_order_is_permutation_and_deterministic_without_noise(self):
+        rng = np.random.default_rng(7)
+        order = greedy_order(self.M, rng, 0.0)
+        self.assertTrue(is_permutation(order, self.n))
+        self.assertEqual(order.tolist(), greedy_order(self.M, rng, 0.0).tolist())
+
+    def test_ga_variants_return_consistent_results(self):
+        variants = [
+            dict(crossover="ppx"),
+            dict(mutation="bloc"),
+            dict(survivor_rate=0.5, selection_pressure=2.0),
+            dict(survivor_rate=0.5, selection_pressure=1.0),
+            dict(initialisation="gloutonne", greedy_fraction=0.5, greedy_noise=0.2),
+        ]
+        for options in variants:
+            rng = np.random.default_rng(8)
+            perm, val, history = genetic_algorithm(
+                self.M, rng, population_size=30, generations=8, local_search_rate=0.5, **options,
+            )
+            self.assertTrue(is_permutation(perm, self.n), str(options))
+            self.assertEqual(val, objective(self.M, perm), str(options))
+            self.assertEqual(history, sorted(history), str(options))
+
+    def test_invalid_ga_options_raise(self):
+        rng = np.random.default_rng(9)
+        for options in (dict(crossover="xyz"), dict(mutation="xyz"), dict(initialisation="xyz"),
+                        dict(survivor_rate=1.0), dict(selection_pressure=3)):
+            with self.assertRaises(ValueError, msg=str(options)):
+                genetic_algorithm(self.M, rng, population_size=10, generations=2, **options)
 
     def test_time_limit_stops_runs(self):
         import time
