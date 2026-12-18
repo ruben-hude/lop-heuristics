@@ -1,0 +1,448 @@
+\documentclass[10pt]{article}
+
+\linespread{1.5}
+
+%% Langue et encodage
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[french]{babel}
+\usepackage[french]{isodate}
+
+%% Packages mathématiques, tableaux et symboles
+\usepackage{mathtools}
+\usepackage{amsmath, amssymb}
+\usepackage[official]{eurosym}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{float}
+\usepackage{csquotes}
+\usepackage{subcaption}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{url}
+\usepackage[section]{placeins}
+
+\usepackage{imta_core}
+\usepackage{imta_extra}
+
+\cleanlookdateon
+
+\graphicspath{{../figures/}{./}}
+
+\author{Jacob Alice / Hurter-Delaunay Ruben / Konadu Gideon / Roger Matthieu}
+\date{\noexpand\today}
+\title{Projet MARO : Résolution du Problème d'Ordonnancement Linéaire (LOP)}
+
+\imtaSetIMTStyle
+
+\begin{document}
+
+\imtaMaketitlepage
+
+\newpage
+\tableofcontents
+\newpage
+
+% ==============================================================================
+\section{Introduction}
+% ==============================================================================
+
+Ce rapport présente notre démarche et l'évolution de nos réflexions dans le cadre du projet de Méthodes Approchées pour la Recherche Opérationnelle (MARO), portant sur le \textbf{Problème d'Ordonnancement Linéaire} (\textit{Linear Ordering Problem}, LOP). Étant donné une matrice carrée $M$ de taille $n \times n$, l'objectif est de trouver une permutation $\pi$ des indices des lignes et des colonnes qui maximise la somme des coefficients situés dans le triangle supérieur strict :
+\[
+f(\pi) = \sum_{i=1}^{n} \sum_{j=i+1}^{n} M_{\pi(i), \pi(j)}
+\]
+
+Ce problème étant NP-difficile, il n'existe pas d'algorithme exact capable de le résoudre en temps polynomial pour de grandes instances. Nous avons donc choisi d'explorer des métaheuristiques. Pour organiser efficacement le travail au sein de notre équipe de quatre personnes, nous nous sommes répartis en deux sous-groupes :
+\begin{itemize}
+    \item Un premier sous-groupe chargé de concevoir, programmer et analyser une \textbf{Recherche Locale Itérée} (\textit{Iterated Local Search}, ILS).
+    \item Un second sous-groupe chargé d'implémenter un \textbf{Algorithme Génétique} sur les mêmes instances.
+\end{itemize}
+
+L'objectif de ce document n'est pas seulement de présenter un code final, mais de retracer nos premières intuitions, les obstacles rencontrés, les pistes testées (y compris celles que nous avons finalement écartées) et les améliorations successives apportées à nos algorithmes.
+
+% ==============================================================================
+\section{Analyse initiale du problème et premières intuitions}
+% ==============================================================================
+
+Avant de nous lancer dans l'implémentation sur les instances réelles de taille $50 \times 50$, nous avons pris le temps d'étudier le comportement d'une permutation sur un exemple minimaliste : la matrice $3 \times 3$ suivante :
+\[
+M = \begin{pmatrix}
+1 & 2 & 3 \\
+4 & 5 & 6 \\
+7 & 8 & 9
+\end{pmatrix}
+\]
+
+En appliquant manuellement puis informatiquement différentes permutations simultanées sur les lignes et les colonnes de cette matrice, nous avons mis en évidence plusieurs \textbf{invariants} fondamentaux qui ont guidé la suite de notre travail :
+\begin{itemize}
+    \item \textbf{Conservation des lignes et des colonnes :} lorsqu'on applique une permutation, les éléments d'une même ligne restent regroupés sur une même ligne (et il en va de même pour les colonnes). Seul leur ordre change.
+    \item \textbf{Invariance de la diagonale :} les coefficients situés sur la diagonale principale ($1, 5, 9$ dans notre exemple) restent toujours sur la diagonale, quelle que soit la permutation choisie. Ils n'entrent donc jamais dans le calcul du triangle supérieur droit et n'influencent pas la fonction objectif.
+    \item \textbf{Symétrie des paires :} pour toute paire d'indices $(u, v)$ avec $u \neq v$, soit $M_{u,v}$ se trouve dans le triangle supérieur (si $u$ est placé avant $v$ dans la permutation), soit c'est $M_{v,u}$ qui s'y trouve (si $v$ est placé avant $u$).
+\end{itemize}
+
+Cette phase exploratoire nous a permis de nous familiariser concrètement avec le codage d'une solution sous forme de permutation et de comprendre comment un déplacement d'indice modifie la valeur de la fonction objectif.
+
+% ==============================================================================
+\section{Conception et évolution de l'algorithme ILS}
+% ==============================================================================
+
+\subsection{Architecture de base et premiers choix techniques}
+
+Nous avons d'abord construit un squelette modulaire respectant la structure classique d'une métaheuristique ILS :
+\begin{enumerate}
+    \item \textbf{Génération d'une solution initiale} (\texttt{initial\_solution}) : tirage d'une permutation aléatoire des $n$ indices.
+    \item \textbf{Recherche locale} (\texttt{local\_search}) : amélioration de la solution jusqu'à atteindre un optimum local.
+    \item \textbf{Boucle itérative :} à chaque itération, on applique une \textbf{perturbation} à la solution courante pour sortir de l'optimum local, on relance la \textbf{recherche locale} sur cette solution perturbée, puis on applique un \textbf{critère d'acceptation} (dans notre version actuelle, nous conservons la nouvelle solution uniquement si elle améliore strictement le meilleur score connu).
+\end{enumerate}
+
+Lors du passage de notre matrice test $3 \times 3$ aux instances du projet ($50 \times 50$), nous avons rapidement constaté qu'une évaluation de la fonction objectif par double boucle \texttt{for} en Python ralentissait fortement l'exécution. Nous l'avons donc remplacée par une version vectorisée avec NumPy (\texttt{np.triu(M\_perm, k=1).sum()}), beaucoup plus rapide et directement adaptée aux tests répétés.
+
+\subsection{La recherche locale : compromis entre qualité et temps de calcul}
+
+Pour la phase de recherche locale, nous avons testé plusieurs approches en suivant les recommandations de l'énoncé :
+\begin{itemize}
+    \item \textbf{Approche initiale (voisinage complet \textit{Insert} / \textit{Swap}) :} nous avons d'abord implémenté une recherche locale testant les mouvements d'insertion et d'échange en recalculant la matrice permutée à chaque voisin testé. Bien que simple à écrire, cette approche s'est révélée beaucoup trop lente sur des matrices $50 \times 50$.
+    \item \textbf{Approche retenue (échanges adjacents avec calcul incrémental $\Delta$) :} pour obtenir un algorithme rapide et fluide, nous nous sommes appuyés sur notre découverte initiale concernant les paires d'indices. Lorsque l'on échange deux éléments voisins $u$ et $v$ dans la permutation, aucune autre case de la matrice ne change de triangle. La variation exacte du score se calcule alors en une seule soustraction ($O(1)$) :
+    \[
+    \Delta = M_{v, u} - M_{u, v}
+    \]
+    Tant qu'un échange voisin produit un gain $\Delta > 0$, on l'applique et on met à jour le score courant. Cette méthode, proche d'un tri à bulles, s'exécute en quelques millisecondes et permet d'effectuer plusieurs centaines d'itérations ILS très rapidement.
+\end{itemize}
+
+\subsection{Réflexions et expérimentations autour de la perturbation}
+
+La perturbation est un élément clé de l'ILS : si elle est trop faible, la recherche locale retombe immédiatement dans le même optimum local ; si elle est trop forte, elle détruit toute la structure déjà optimisée et revient à un redémarrage aléatoire. Nous avons donc implémenté et comparé plusieurs idées :
+
+\begin{enumerate}
+    \item \textbf{Perturbation par $k$ échanges (\textit{Swap} — fichier \texttt{ILS\_swap.py}) :} on sélectionne aléatoirement $k$ paires de positions que l'on échange. C'est une méthode simple, aléatoire et facilement dosable via le paramètre $k$.
+    \item \textbf{Perturbation par $k$ insertions (\textit{Insert} — fichier \texttt{ILS\_insert.py}) :} on retire un élément d'une position $i$ pour le réinsérer à une position $j$, ce qui décale tous les éléments intermédiaires d'un cran. Ce mouvement modifie plus fortement l'ordre relatif qu'un simple échange.
+    \item \textbf{Pistes explorées et écartées (fichier \texttt{ILS\_insert2.0.py}) :} afin de ne pas nous limiter aux opérateurs classiques, nous avons imaginé d'autres perturbations, puis analysé leurs limites :
+    \begin{itemize}
+        \item \textit{Le décalage circulaire (couper la permutation à un indice $i$ et inverser les deux blocs) :} à l'analyse, nous avons réalisé que cette perturbation n'offre que $n-1$ états possibles au maximum, que répéter l'opération $k$ fois revient mathématiquement à un seul décalage, et qu'elle casse brutalement la hiérarchie globale de la permutation.
+        \item \textit{L'échange entre indices pairs et impairs :} si l'échange est systématique, la perturbation devient déterministe (l'ILS tourne en rond) ; s'il est aléatoire, la contrainte de parité n'a pas de lien avec les valeurs de la matrice et restreint inutilement l'espace d'exploration.
+    \end{itemize}
+\end{enumerate}
+
+Ces réflexions nous ont permis de mieux comprendre les propriétés attendues d'une bonne perturbation pour le LOP : elle doit être stochastique, réglable en intensité et préserver une partie de la structure acquise.
+
+% ==============================================================================
+\section{Algorithme Génétique}
+% ==============================================================================
+
+\subsection{Principe et codage}
+
+Un algorithme génétique fait évoluer une \textbf{population} de solutions : à chaque génération, les meilleures solutions servent de parents, se croisent pour produire des enfants, et subissent de petites mutations. Pour le LOP, une solution (un individu) est une permutation $\pi$ des $n$ indices, et sa qualité est la valeur de la fonction objectif $f(\pi)=\sum_{i<j} M_{\pi(i),\pi(j)}$ définie en introduction.
+
+Notre première version suit le schéma classique :
+\begin{enumerate}
+  \item \textbf{Population initiale} : 120 permutations tirées au hasard.
+  \item \textbf{Élitisme} : les 2 meilleurs individus sont recopiés tels quels dans la génération suivante, pour ne jamais perdre la meilleure solution connue.
+  \item \textbf{Sélection par tournoi} (taille 3) : on tire 3 individus au hasard et on garde le meilleur comme parent.
+  \item \textbf{Croisement OX} (\emph{Order Crossover}, probabilité 0,9) : l'enfant conserve un segment du premier parent, puis les cases libres sont remplies avec les éléments manquants dans l'ordre du second parent. L'enfant est toujours une permutation valide.
+  \item \textbf{Mutation par échange} (probabilité 0,15) : on échange deux éléments choisis au hasard.
+\end{enumerate}
+L'algorithme tourne pendant 1000 générations (graine aléatoire fixée à 42, pour que les résultats soient reproductibles).
+
+\subsection{Première version : un score qui plafonne}
+
+Sur \texttt{instance\_001.txt}, cette version atteint \textbf{235\,729}. Le score monte vite jusqu'à la génération 350 environ (235\,728), puis ne bouge presque plus : un seul point gagné entre les générations 350 et 1000 (figure~\ref{fig:ga_initial}). Nos autres méthodes atteignent pourtant \textbf{236\,464} sur cette instance (0,3\,\% de plus).
+
+\begin{figure}[h!]
+  \centering
+  \includegraphics[width=0.85\textwidth]{ga_initial.png}
+  \caption{Algorithme génétique initial sur \texttt{instance\_001.txt} (population 120, 1000 générations). Axe vertical zoomé. Le meilleur score plafonne à 235\,729 dès la génération 350 environ, alors qu'une valeur plus élevée (236\,464) existe.}
+  \label{fig:ga_initial}
+\end{figure}
+
+Une courbe qui continue de gagner quelques points quand on augmente la durée de recherche indique qu'une meilleure solution existe : il ne manque pas du temps à l'algorithme, mais les bons éléments pour la trouver. Nous interprétons ce plafond comme une \textbf{convergence prématurée} : au bout de quelques centaines de générations, les individus de la population se ressemblent presque tous, donc le croisement de deux individus quasi identiques redonne le même enfant, et un échange de deux éléments ne suffit pas à relancer l'exploration.
+
+\subsection{Tentative d'amélioration de la diversification}
+
+Nous avons cherché à modifier la phase de diversification, c'est-à-dire ce qui empêche la population de se refermer sur elle-même. Une seconde version du code a été testée avec quatre changements :
+\begin{itemize}
+  \item \textbf{Mutation par insertion} (1 à 3 déplacements) à la place de l'échange : un élément est retiré puis replacé ailleurs.
+  \item \textbf{Refus des doublons} : un enfant identique à un individu déjà présent dans la nouvelle population n'est pas retenu.
+  \item \textbf{Immigrants aléatoires} : 10\,\% de la population est remplacée à chaque génération par de nouvelles permutations aléatoires.
+  \item \textbf{Recherche locale par insertion} appliquée à une petite part des enfants (2\,\%) : on déplace un élément tant que cela améliore le score, avec le même calcul incrémental du gain $\Delta$ que pour l'ILS.
+\end{itemize}
+
+\subsection{Résultat et réserves}
+
+Avec ces modifications, l'algorithme atteint \textbf{236\,464} en 24 générations seulement, puis ne change plus jusqu'à la génération 1000 (figure~\ref{fig:ga_modifie}).
+
+\begin{figure}[h!]
+  \centering
+  \includegraphics[width=0.85\textwidth]{ga_modifie.png}
+  \caption{Algorithme génétique modifié sur \texttt{instance\_001.txt} (population 120, 1000 générations, axe vertical zoomé). Le meilleur score part de 164\,132 (hors cadre) à 236\,464 en moins de 25 générations, puis reste figé : c'est ce comportement qui nous semble anormal pour un algorithme génétique.}
+  \label{fig:ga_modifie}
+\end{figure}
+
+\textbf{La seconde courbe pose problème.} Le score atteint son maximum presque immédiatement et ne bouge plus ensuite, comme si la recherche était déjà faite avant le début de l'évolution. Nous ne pensons pas que ce soit une erreur de calcul : la valeur est vérifiée par un second calcul indépendant de la fonction objectif, et plusieurs graines et nos autres méthodes donnent le même score. Nous l'expliquons plutôt par le rôle de la recherche locale : c'est elle qui fait l'essentiel du travail, et la partie génétique (croisement, sélection) n'apporte plus grand-chose. Nous ne considérons donc pas cette version comme un algorithme génétique satisfaisant, car l'évolution de la population n'est plus visible, et elle ressemble davantage à une recherche locale qu'à un algorithme génétique.
+
+Un test complémentaire, sans aucune recherche locale (mais avec la mutation par insertion, le refus des doublons et les immigrants), atteint environ \textbf{236\,000} : c'est mieux que la première version (235\,729), mais encore en dessous de 236\,464. Nous n'avons donc pas réussi à améliorer la diversification d'un algorithme génétique « pur » jusqu'à la meilleure valeur connue, et la seule version qui l'atteint s'appuie en grande partie sur une recherche locale.
+\textit{Ces résultats portent sur une seule instance et une seule graine ; une comparaison sur l'ensemble des instances reste à faire.}
+
+\subsection{Version finale du GA : protocole}
+
+Les sous-sections précédentes décrivent l'évolution de nos premières versions. Nous présentons maintenant la version finale, réglée puis comparée aux méthodes ILS. Le code est dans \texttt{ga.py}, avec une fiche de comportement dans le \texttt{README.md}. Les variantes sont activées par paramètre, et les valeurs par défaut reproduisent le portage fidèle du code du camarade (\texttt{GA\_Insert}), ce qui permet une comparaison par ablation.
+
+Toutes les expériences sont à \emph{temps égal} : chaque run reçoit le même temps limite, et les graines sont fixées (graine $42+r$ pour le run $r$). L'écart est mesuré par rapport à \texttt{Bounds\_min} (\texttt{solutions.csv}). Les runs sont parallélisés sur 8 processus, chacun mono-cœur, donc les temps limites sont respectés.
+
+Le réglage se déroule en trois étapes :
+\begin{enumerate}
+    \item \textbf{Grille} taille de population $\times$ taux de recherche locale sur les enfants (15 configurations), sur les 5 premières instances des groupes B et C, à 1 s, avec 2 runs.
+    \item \textbf{Ablation} : à partir de la configuration retenue, on change un seul facteur à la fois (croisement, mutation, survie, initialisation), à 1 s avec 5 runs.
+    \item \textbf{Comparaison finale} : benchmark du groupe A (8 méthodes, 3 runs, 2 s) et des groupes B et C (2 méthodes GA, 3 runs, 5 s).
+\end{enumerate}
+
+Le groupe A n'a pas servi au réglage. Les 10 instances des étapes 1 et 2 (5 premières de B et 5 premières de C) font en revanche partie des instances de l'étape 3 : la comparaison sur B et C est donc légèrement favorable aux paramètres retenus.
+
+\subsection{Taille de population et recherche locale}
+
+La grille (figure~\ref{fig:grille}) fait apparaître une tendance nette. Le portage fidèle (population 1200, recherche locale sur 2\,\% des enfants) est parmi les configurations les moins bonnes, à 0,0052\,\%. Pour presque tous les taux de recherche locale, une population de 50 à 100 individus donne de meilleurs résultats que 1200.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.8\textwidth]{fig_grille_reglage.png}
+    \caption{Écart moyen à la référence pour chaque couple (taille de population, taux de recherche locale), sur 10 instances des groupes B et C, à 1 s, avec 2 runs. Plus la couleur est sombre, plus l'écart est grand.}
+    \label{fig:grille}
+\end{figure}
+
+La meilleure cellule est la population de 50 avec une recherche locale sur 20\,\% des enfants (0,0001\,\% en 2 runs). Ce chiffre ne se confirme pas : relancé avec 5 runs, le même paramétrage donne 0,0017\,\%. L'écart entre 0,0001\,\% et 0,0017\,\% montre le bruit d'un test trop court. Nous retenons donc la \emph{tendance} de la grille (population de 50 avec recherche locale fréquente) et non le chiffre le plus bas. Ce paramétrage est la configuration \texttt{GA\_Ameliore}, avec une élite de 1 au lieu de 2.
+
+\subsection{Ablation : croisement, mutation, survie et initialisation}
+
+Chaque variante est testée sur la base retenue en ne changeant qu'un facteur (tableau~\ref{tab:ablation}, figure~\ref{fig:ablation}).
+
+\begin{table}[H]
+    \centering
+    \caption{Ablation sur la base retenue (population 50, recherche locale 0,2), 10 instances des groupes B et C, 1 s, 5 runs (50 runs par configuration)}
+    \label{tab:ablation}
+    \begin{tabular}{lcc}
+        \toprule
+        \textbf{Configuration} & \textbf{Écart moyen (\%)} & \textbf{Références atteintes (sur 50)} \\
+        \midrule
+        Base retenue & 0,0017 & 36 \\
+        + mutation par bloc & 0,0016 & 40 \\
+        + survie pondérée ($s = 1{,}5$) & 0,0016 & 38 \\
+        + survie pondérée ($s = 2$) & 0,0014 & 40 \\
+        + initialisation gloutonne & 0,0017 & 42 \\
+        + croisement PPX alterné & 0,0026 & 28 \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.8\textwidth]{fig_ablation.png}
+    \caption{Ablation : écart moyen à la référence par configuration (barres d'erreur : erreur standard sur 50 runs).}
+    \label{fig:ablation}
+\end{figure}
+
+\begin{itemize}
+    \item \textbf{Croisement PPX alterné :} c'est la seule variante nettement moins bonne que la base (0,0026\,\% contre 0,0017\,\%, 28 références atteintes contre 36). Nous faisons l'hypothèse que l'alternance déterministe produit des enfants trop proches des parents, ce qui réduit la diversité. Une variante où le parent est tiré au hasard à chaque pas reste à tester.
+    \item \textbf{Mutation par bloc, survie pondérée et initialisation gloutonne :} leurs écarts restent dans les barres d'erreur de la base. Aucune ne montre de gain net. Elles ne sont donc pas retenues, et restent disponibles comme options.
+\end{itemize}
+
+\subsection{Résultats finaux sur le groupe A}
+
+Le tableau~\ref{tab:final_A} et la figure~\ref{fig:bench_A} comparent les deux versions du GA aux variantes ILS, à temps égal (2 s, 3 runs par instance).
+
+\begin{table}[H]
+    \centering
+    \caption{Groupe A (50 instances), 2 s par run, 3 runs par instance. Les références atteintes comptent les instances où le meilleur run égale \texttt{Bounds\_min}.}
+    \label{tab:final_A}
+    \begin{tabular}{lccc}
+        \toprule
+        \textbf{Méthode} & \textbf{Écart meilleur (\%)} & \textbf{Écart moyen (\%)} & \textbf{Références atteintes} \\
+        \midrule
+        \texttt{GA\_Ameliore} & \textbf{0,000} & \textbf{0,000} & \textbf{49 / 50} \\
+        \texttt{GA\_Insert} & \textbf{0,000} & \textbf{0,000} & \textbf{49 / 50} \\
+        \texttt{GA\_Adjacent} & 1,546 & 1,852 & 0 / 50 \\
+        \texttt{ILS\_Insert (k=1)} & 0,114 & 0,231 & 17 / 50 \\
+        \texttt{ILS\_Insert (k=4)} & 0,115 & 0,199 & 10 / 50 \\
+        \texttt{ILS\_Swap (k=1)} & 0,130 & 0,339 & 7 / 50 \\
+        \texttt{ILS\_Swap (k=4)} & 0,459 & 0,670 & 1 / 50 \\
+        \texttt{ILS\_Circulaire (k=1)} & 25,612 & 29,159 & 0 / 50 \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.9\textwidth]{fig_benchmark_A.png}
+    \caption{Groupe A : écart au meilleur de chaque run, par instance, pour chaque méthode (échelle symlog). Les deux GA sont presque toujours sur la référence.}
+    \label{fig:bench_A}
+\end{figure}
+
+Le groupe A est presque saturé : les deux GA atteignent la référence sur 49 instances sur 50. Ils ne se distinguent donc pas sur ce groupe. Ils dépassent largement toutes les variantes ILS à temps égal, la meilleure étant \texttt{ILS\_Insert (k=1)} avec 0,114\,\%.
+
+\subsection{Résultats finaux sur les groupes B et C}
+
+Les groupes B et C sont plus grands (n jusqu'à 200 pour B). Nous les comparons avec 5 s par run et 3 runs par instance (tableau~\ref{tab:final_BC}, figure~\ref{fig:bench_BC}).
+
+\begin{table}[H]
+    \centering
+    \caption{Groupes B et C, 5 s par run, 3 runs par instance (méthodes GA uniquement)}
+    \label{tab:final_BC}
+    \begin{tabular}{llcccc}
+        \toprule
+        \textbf{Groupe} & \textbf{Méthode} & \textbf{Écart meilleur (\%)} & \textbf{Écart moyen (\%)} & \textbf{Références atteintes} & \textbf{Temps moyen (s)} \\
+        \midrule
+        B (30 inst.) & \texttt{GA\_Ameliore} & \textbf{0,0000} & \textbf{0,0001} & \textbf{29 / 30} & 5,01 \\
+        B (30 inst.) & \texttt{GA\_Insert} & 0,0004 & 0,0010 & 20 / 30 & 5,15 \\
+        C (25 inst.) & \texttt{GA\_Ameliore} & \textbf{0,0000} & 0,0003 & \textbf{25 / 25} & 5,00 \\
+        C (25 inst.) & \texttt{GA\_Insert} & 0,0000 & \textbf{0,0000} & 24 / 25 & 5,02 \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.95\textwidth]{fig_benchmark_BC.png}
+    \caption{Groupes B et C : écart au meilleur par instance, \texttt{GA\_Insert} en abscisse et \texttt{GA\_Ameliore} en ordonnée. Les points sous la diagonale sont des instances où \texttt{GA\_Ameliore} fait mieux.}
+    \label{fig:bench_BC}
+\end{figure}
+
+Sur B, \texttt{GA\_Ameliore} atteint la référence sur 29 instances sur 30, contre 20 pour \texttt{GA\_Insert}, et son écart moyen est plus faible (0,0001\,\% contre 0,0010\,\%). Sur C, les deux méthodes atteignent presque toujours la référence (25 et 24 instances sur 25). \texttt{GA\_Ameliore} a toutefois un écart moyen un peu plus élevé (0,0003\,\% contre 0,0000\,\%) : quelques runs passent sous la référence. Avec 3 runs, ces écarts sont très petits et restent proches du bruit.
+
+\subsection{Discussion}
+
+\paragraph*{D'où vient l'avantage du GA.} À temps égal, les deux GA sont meilleurs que toutes les variantes ILS sur le groupe A. Pourtant, \texttt{GA\_Adjacent} (1,546\,\%) est nettement moins bon que \texttt{ILS\_Insert (k=1)} (0,114\,\%). L'avantage vient donc surtout de la recherche locale par insertion appliquée aux enfants, et non du seul mécanisme génétique. Avec un voisinage adjacent, le GA n'est pas meilleur que l'ILS dans nos mesures.
+
+\paragraph*{Protocole ILS.} Le benchmark de la section~\ref{sec:ils_bench} est à itérations fixes (\texttt{max\_iter = 500}), et le tableau~\ref{tab:final_A} est à temps égal (2 s). Les deux ne sont pas directement comparables. Les conclusions de cette section sur le paramètre $k$ dépendent du protocole : à temps égal, \texttt{ILS\_Insert (k=4)} n'est plus moins bon que $k=1$ (0,115\,\% contre 0,114\,\% de gap au meilleur, et 0,199\,\% contre 0,231\,\% de gap moyen). Nous n'avons pas modifié cette section ILS, car ses conclusions ne tiennent pas à temps égal. Elles doivent être vérifiées avant d'être reprises.
+
+\paragraph*{Limites.} Le groupe A est saturé et ne permet pas de départager les deux GA. Sur B et C, les écarts sont de l'ordre de $10^{-3}$ points de pourcentage, avec 3 runs seulement. Les instances de réglage recouvrent en partie celles de l'évaluation finale (voir plus haut). \texttt{GA\_Insert} dépasse le budget de 5 s en moyenne de 0,15 s sur B : nous pensons que cela vient de la recherche locale d'un enfant en cours au moment de la coupure, mais ce point n'est pas vérifié.
+
+% ==============================================================================
+\section{Analyse des résultats expérimentaux}
+% ==============================================================================
+
+Pour évaluer et visualiser le comportement de nos différentes variantes d'ILS, nous avons ajouté un suivi de l'historique des scores à chaque itération (meilleur score global et score de la solution candidate après recherche locale) afin de tracer des courbes de convergence avec \texttt{matplotlib}.
+
+\subsection{Résultats obtenus sur les instances du groupe A}
+
+Les tests ont été réalisés avec \texttt{max\_iter = 500} sur \texttt{instance\_001.txt} (taille $n = 50$). Le tableau~\ref{tab:resultats_ils} résume les performances observées selon la perturbation choisie et la valeur du paramètre $k$.
+
+\begin{table}[H]
+    \centering
+    \caption{Comparaison des variantes de l'algorithme ILS sur \texttt{instance\_001.txt} (\texttt{max\_iter = 500})}
+    \label{tab:resultats_ils}
+    \begin{tabular}{llccc}
+        \toprule
+        \textbf{Instance} & \textbf{Perturbation} & \textbf{Paramètre $k$} & \textbf{Meilleur score} & \textbf{Temps (s)} \\
+        \midrule
+        \texttt{instance\_001} & Swap (\texttt{ILS\_swap.py}) & 1 & 230\,926 & 0,17 \\
+        \texttt{instance\_001} & Insert (\texttt{ILS\_insert.py}) & 1 & \textbf{231\,940} & 0,23 \\
+        \texttt{instance\_001} & Décalage circulaire (\texttt{ILS\_insert2.0.py}) & 5 & 173\,077 & 0,14 \\
+        \texttt{instance\_001} & Décalage circulaire (\texttt{ILS\_insert2.0.py}) & 1 & 164\,879 & 0,10 \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\subsection{Visualisation et analyse de la convergence}
+
+% Décommentez les blocs ci-dessous une fois vos captures importées dans Overleaf
+% \begin{figure}[H]
+%     \centering
+%     \begin{subfigure}[b]{0.48\textwidth}
+%         \includegraphics[width=\textwidth]{https://lh3.googleusercontent.com/gg-dl/AHlF8ZfXnNN1eZYpx_M60DhI7lVhgdWZfzSkd9UqkKM-iZfUgLMY6He4_kE7MPlsX9qyizdBaMG1ZKkAntpzV5LS8EhoUJrlgMjufiRZ0Br-_0oLGV1P-fzkhksRpu39hAiqTcIXlsA_26Y0cHKGHb9lZwPmVQmDZPyxuY-utUU9qWqvHvbz}
+%         \caption{\texttt{ILS\_swap.py} ($k=1$) : 230\,926}
+%     \end{subfigure}
+%     \hfill
+%     \begin{subfigure}[b]{0.48\textwidth}
+%         \includegraphics[width=\textwidth]{https://lh3.googleusercontent.com/gg-dl/AHlF8ZeoM_llyU0EW9ZF2dUY3og9gIp8h9hGoeLxxzibl8yZTZyLh7u9XTb5gUNOXMaBGAa79ChxabfZuMvx4VnoW-1B50JyRidG0TUCnWST6-fEttRh9rIjjA_PHIR4a02Q9ylk3S5BGq6VjQOHFnaNhPpts_2zk3o39FcHDeAaiRv_ocLmoQ}
+%         \caption{\texttt{ILS\_insert.py} ($k=1$) : 231\,940}
+%     \end{subfigure}
+%     \caption{Évolution de la valeur objective pour les perturbations \textit{Swap} et \textit{Insert}.}
+%     \label{fig:convergence_swap_insert}
+% \end{figure}
+%
+% \begin{figure}[H]
+%     \centering
+%     \begin{subfigure}[b]{0.48\textwidth}
+%         \includegraphics[width=\textwidth]{https://lh3.googleusercontent.com/gg-dl/AHlF8Zf3Fn666UqUKX_fGFIb-KlT_48kwKuEn6GD3Q_got8y2xG_RNg5tAVZoXh_jk7enOVzmCxz5eee17SCa5iO6NOXN_dvDH6SCJXs-COHbPzdMaXoOgaBUv-FwuRNBH2Uzqbm6WBXz5j2EKx_kbe680-ny9kT_sEWPL7-kulnwJaNTG-RXw}
+%         \caption{\texttt{ILS\_insert2.0.py} ($k=5$) : 173\,077}
+%     \end{subfigure}
+%     \hfill
+%     \begin{subfigure}[b]{0.48\textwidth}
+%         \includegraphics[width=\textwidth]{https://lh3.googleusercontent.com/gg-dl/AHlF8Zfyp4MftND9zgELmCJ5Sawzoh_qofD09DwnIHsi6-RRYTt_2tmRncbchoRYnz_eRB_S-W3GH5zfJ_g4sZDYG-LxOZf1eN8u2iLUKd-DvdAZSUWb4TGjTkBJMZuVoVU6xToHVWXC7_4nq5DWyFUAnTdH__L8R_kqzVuKUyBZA3tgDbp6=s0}
+%         \caption{\texttt{ILS\_insert2.0.py} ($k=1$) : 164\,879}
+%     \end{subfigure}
+%     \caption{Évolution de la valeur objective pour la perturbation par décalage circulaire.}
+%     \label{fig:convergence_circulaire}
+% \end{figure}
+
+L'observation des courbes de convergence confirme pleinement nos analyses théoriques :
+\begin{itemize}
+    \item \textbf{Efficacité des perturbations \textit{Swap} et \textit{Insert} :} pour \texttt{ILS\_swap.py} (230\,926) et \texttt{ILS\_insert.py} (231\,940), la courbe orange du meilleur score progresse régulièrement par paliers tout au long des 500 itérations. Les solutions candidates (en pointillés bleus) restent relativement proches du meilleur score courant, ce qui montre que la perturbation secoue suffisamment la solution pour découvrir de meilleurs optima locaux sans détruire la structure déjà acquise. L'opérateur \textit{Insert} obtient ici un score légèrement supérieur au \textit{Swap} (+1\,014 points), pour un temps d'exécution très proche (0,23\,s contre 0,17\,s).
+        \begin{center}
+        \includegraphics[width=0.8\textwidth]{swap.png}
+    \end{center}
+        \begin{center}
+        \includegraphics[width=0.8\textwidth]{insert.png}
+    \end{center}
+
+    \item \textbf{Limites confirmées du décalage circulaire (\texttt{ILS\_insert2.0.py}) :} que l'on choisisse $k=5$ (173\,077) ou $k=1$ (164\,879), la courbe du meilleur score stagne presque immédiatement (dès les 30 premières itérations) à un niveau nettement inférieur (environ 60\,000 points en dessous de \textit{Swap} et \textit{Insert}). De plus, les solutions candidates oscillent violemment et de manière répétitive entre 95\,000 et 170\,000 : cela illustre visuellement que le décalage circulaire ne visite qu'un nombre très limité de configurations ($n-1 = 49$ au maximum) et détruit la hiérarchie de la permutation. Enfin, la proximité des comportements entre $k=1$ et $k=5$ confirme que répéter le décalage circulaire n'augmente pas réellement la diversité de l'exploration.
+    \begin{center}
+        \includegraphics[width=0.8\textwidth]{circulaire.png}
+    \end{center}
+\end{itemize}
+
+\subsection{Benchmark complet sur les 50 instances du groupe A}
+\label{sec:ils_bench}
+
+Afin de valider nos observations à plus grande échelle, nous avons automatisé un benchmark sur l'ensemble des 50 instances du groupe A (5 exécutions indépendantes par instance et par méthode, avec \texttt{max\_iter = 500}), puis comparé nos scores aux valeurs optimales de référence (\texttt{solutions.csv}). L'écart relatif (\textit{gap}) est défini par :
+\[
+\text{Gap (\%)} = \frac{\text{Optimum} - \text{Score}}{\text{Optimum}} \times 100
+\]
+
+Le tableau~\ref{tab:benchmark_50} synthétise les performances moyennes obtenues sur les 50 instances.
+
+\begin{table}[H]
+    \centering
+    \caption{Synthèse du benchmark sur les 50 instances du groupe A (5 runs par instance, \texttt{max\_iter = 500})}
+    \label{tab:benchmark_50}
+    \begin{tabular}{lcccc}
+        \toprule
+        \textbf{Méthode} & \textbf{Gap meilleur (\%)} & \textbf{Gap moyen (\%)} & \textbf{Temps moyen (s)} & \textbf{Nb optimums} \\
+        \midrule
+        \texttt{ILS\_Insert (k=1)} & \textbf{0,770} & \textbf{1,642} & 0,217 & 0 \\
+        \texttt{ILS\_Swap (k=1)} & 0,915 & 1,947 & 0,217 & 0 \\
+        \texttt{ILS\_Insert (k=4)} & 1,413 & 2,286 & 0,428 & 0 \\
+        \texttt{ILS\_Swap (k=4)} & 3,118 & 4,200 & 0,376 & 0 \\
+        \texttt{ILS\_Circulaire (k=1)} & 22,969 & 28,367 & \textbf{0,119} & 0 \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+Ce benchmark met en lumière plusieurs enseignements majeurs :
+\begin{itemize}
+    \item \textbf{Supériorité de \texttt{ILS\_Insert (k=1)} :} avec un écart moyen de seulement \textbf{0,770\,\%} sur le meilleur score (et 1,642\,\% en moyenne) pour un temps de calcul de \textbf{0,217\,s}, l'insertion simple s'impose comme notre meilleure variante, suivie de très près par \texttt{ILS\_Swap (k=1)} (0,915\,\% en 0,217\,s).
+    \item \textbf{Impact du paramètre $k$ ($k=1$ vs $k=4$) :} contrairement à notre intuition initiale, augmenter l'intensité de la perturbation à $k=4$ dégrade nettement les résultats (le gap passe de 0,770\,\% à 1,413\,\% pour \textit{Insert}, et de 0,915\,\% à 3,118\,\% pour \textit{Swap}) tout en doublant presque le temps d'exécution. Cela s'explique par le fait que notre recherche locale n'utilise que des échanges adjacents : un seul mouvement \textit{Insert} ou \textit{Swap} aléatoire ($k=1$) suffit déjà à sortir de l'optimum local, tandis que $k=4$ perturbe trop fortement la permutation pour que cette recherche locale légère puisse la réparer efficacement.
+    \item \textbf{Confirmation de l'échec du décalage circulaire :} avec un gap moyen de 22,969\,\% sur le meilleur score (28,367\,\% en moyenne), \texttt{ILS\_Circulaire} est largement distancé, malgré un temps d'exécution plus faible (0,119\,s).
+    \item \textbf{Absence d'optimums exacts atteints :} aucune variante n'atteint l'optimum exact (0/50), ce qui montre les limites d'une recherche locale restreinte aux seuls échanges adjacents et justifie les pistes d'amélioration envisagées en conclusion.
+\end{itemize}
+
+% ==============================================================================
+\section{Conclusion et perspectives}
+% ==============================================================================
+
+Ce travail nous a permis de passer progressivement d'une compréhension théorique du LOP (via l'étude d'une petite matrice $3 \times 3$) à deux familles de méthodes fonctionnelles sur les instances du projet.
+
+\paragraph*{ILS.} À itérations fixes (\texttt{max\_iter = 500}), \texttt{ILS\_Insert (k=1)} atteint un écart moyen inférieur à 1\,\% par rapport à l'optimum (0,770\,\%) en environ 0,2\,s. Cette variante reste la meilleure de la section~\ref{sec:ils_bench}. Nous avons aussi confirmé que la perturbation circulaire est un échec, et que le compromis entre la qualité du voisinage et son temps de calcul est central.
+
+\paragraph*{Algorithme génétique.} La version finale (\texttt{GA\_Ameliore} : population 50, recherche locale sur 20\,\% des enfants, élite de 1) égale ou dépasse le portage fidèle sur les trois groupes, sans jamais être moins bonne en meilleur score. Le gain sur B est réel mais faible (29 références atteintes contre 20). Sur A, les deux versions atteignent la référence sur 49 instances sur 50. Les autres variantes testées (croisement PPX alterné, mutation par bloc, survie pondérée, initialisation gloutonne) n'apportent pas de gain net, et le PPX alterné dégrade nettement le résultat. Le levier principal est donc la recherche locale par insertion sur les enfants, combinée à une population de taille modeste.
+
+\paragraph*{Comparaison.} À temps égal, le GA est meilleur que toutes les variantes ILS du groupe A. Il ne l'est pas à voisinage adjacent : l'avantage vient surtout de la recherche locale par insertion. Nous ne concluons donc pas que le mécanisme génétique est supérieur à l'ILS en soi.
+
+\paragraph*{Perspectives.} Plusieurs pistes sont ouvertes :
+\begin{itemize}
+    \item séparer les variantes par un budget plus court (par exemple 0,2\,s) ou des instances plus grandes, où la référence n'est pas atteinte systématiquement ;
+    \item augmenter le nombre de runs (au moins 10) pour réduire le bruit, et régler les paramètres sur un jeu d'instances distinct de celui de l'évaluation ;
+    \item tester le PPX avec un parent tiré au hasard à chaque pas, et une mutation par perturbations de l'ILS ;
+    \item améliorer les immigrants par recherche locale, et étudier un hybride GA + ILS qui exploite les deux familles ;
+    \item revérifier les conclusions de la section~\ref{sec:ils_bench} sur le paramètre $k$ à temps égal.
+\end{itemize}
+\end{document}
