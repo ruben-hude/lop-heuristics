@@ -1,137 +1,100 @@
-import glob
-import os
-import time
+import argparse
 import csv
+import time
+
 import numpy as np
 
-# --- 1. Fonctions de base ---
-def objective_function(M, permutation):
-    M_perm = M[np.ix_(permutation, permutation)]
-    return int(np.triu(M_perm, k=1).sum())
+from lop import INSTANCES_DIR, ROOT, load_instance, perturb_circulaire, perturb_insert, perturb_swap
+from ils import ils
+from ga import genetic_algorithm
 
-def initial_solution(M):
-    return np.random.permutation(M.shape[0])
 
-def local_search(M, perm, current_val):
-    n = len(perm)
-    perm = perm.copy()
-    improved = True
-    while improved:
-        improved = False
-        for i in range(n - 1):
-            u, v = perm[i], perm[i + 1]
-            delta = M[v, u] - M[u, v]
-            if delta > 0:
-                perm[i], perm[i + 1] = v, u
-                current_val += delta
-                improved = True
-    return perm, current_val
+def _run_ils(perturb, k):
+    def run(M, rng, time_limit):
+        return ils(M, perturb, k, rng, time_limit=time_limit)[1]
+    return run
 
-# --- 2. Les différentes perturbations à comparer ---
-def perturb_swap(perm, k):
-    new_perm = perm.copy()
-    n = len(new_perm)
-    for _ in range(k):
-        i, j = np.random.choice(n, size=2, replace=False)
-        new_perm[i], new_perm[j] = new_perm[j], new_perm[i]
-    return new_perm
 
-def perturb_insert(perm, k):
-    new_perm = perm.copy()
-    n = len(new_perm)
-    for _ in range(k):
-        i, j = np.random.choice(n, size=2, replace=False)
-        elem = new_perm[i]
-        new_perm = np.delete(new_perm, i)
-        new_perm = np.insert(new_perm, j, elem)
-    return new_perm
+def _run_ga(ls_neighborhood):
+    def run(M, rng, time_limit):
+        return genetic_algorithm(M, rng, time_limit=time_limit, ls_neighborhood=ls_neighborhood)[1]
+    return run
 
-def perturb_circulaire(perm, k):
-    new_perm = perm.copy()
-    n = len(new_perm)
-    for _ in range(k):
-        i = np.random.randint(1, n)
-        new_perm = np.concatenate((new_perm[i:], new_perm[:i]))
-    return new_perm
 
-# --- 3. Algorithme ILS générique ---
-def ils(M, perturb_func, max_iter=500, k_perturb=1):
-    current_perm = initial_solution(M)
-    current_val = objective_function(M, current_perm)
-    current_perm, current_val = local_search(M, current_perm, current_val)
-
-    best_perm = current_perm.copy()
-    best_val = current_val
-
-    for _ in range(max_iter):
-        cand_perm = perturb_func(current_perm, k=k_perturb)
-        cand_val = objective_function(M, cand_perm)
-        cand_perm, cand_val = local_search(M, cand_perm, cand_val)
-
-        if cand_val > best_val:
-            best_val = cand_val
-            best_perm = cand_perm.copy()
-            current_perm = cand_perm.copy()
-            current_val = cand_val
-
-    return best_perm, best_val
-
-# --- 4. Configuration du Benchmark ---
-dossier_instances = "Projet LOP/instances/groupe_A/*.txt"
-fichiers = sorted(glob.glob(dossier_instances))
-
-# Liste des méthodes à tester : (Nom, fonction de perturbation, valeur de k)
-methodes = [
-    ("ILS_Swap (k=1)", perturb_swap, 1),
-    ("ILS_Swap (k=4)", perturb_swap, 4),
-    ("ILS_Insert (k=1)", perturb_insert, 1),
-    ("ILS_Insert (k=4)", perturb_insert, 4),
-    ("ILS_Circulaire (k=1)", perturb_circulaire, 1),
+# (Nom, famille, fonction(M, rng, temps_limite) -> meilleure valeur)
+METHODES = [
+    ("ILS_Swap (k=1)", "ILS", _run_ils(perturb_swap, 1)),
+    ("ILS_Swap (k=4)", "ILS", _run_ils(perturb_swap, 4)),
+    ("ILS_Insert (k=1)", "ILS", _run_ils(perturb_insert, 1)),
+    ("ILS_Insert (k=4)", "ILS", _run_ils(perturb_insert, 4)),
+    ("ILS_Circulaire (k=1)", "ILS", _run_ils(perturb_circulaire, 1)),
+    ("GA_Insert", "GA", _run_ga("insert")),
+    ("GA_Adjacent", "GA", _run_ga("adjacent")),
 ]
 
-nb_runs = 5        # Nombre d'exécutions par instance (pour faire une moyenne)
-max_iter = 500     # Nombre d'itérations ILS
-resultats = []
 
-# --- 5. Exécution du Benchmark ---
-print(f"{'Instance':<18} | {'Méthode':<22} | {'Meilleur':>10} | {'Moyenne':>10} | {'Temps moy (s)':>13}")
-print("-" * 85)
+def main():
+    parser = argparse.ArgumentParser(description="Compare ILS et GA sur les instances LOP à temps limité égal.")
+    parser.add_argument("--groupe", default="A", help="groupe d'instances : A, B ou C (défaut : A)")
+    parser.add_argument("--temps", type=float, default=5.0, help="temps limite par run, en secondes (défaut : 5)")
+    parser.add_argument("--runs", type=int, default=5, help="nombre de runs par instance et méthode (défaut : 5)")
+    parser.add_argument("--seed", type=int, default=42, help="graine de base ; le run r utilise seed + r")
+    parser.add_argument("--methodes", nargs="+", help="noms exacts des méthodes à lancer (défaut : toutes)")
+    parser.add_argument("--sortie", default=str(ROOT / "resultats_benchmark.csv"), help="fichier CSV de sortie")
+    args = parser.parse_args()
 
-for fichier in fichiers:
-    nom_instance = os.path.basename(fichier)
-    M = np.loadtxt(fichier, skiprows=1, dtype=int)
+    noms = [nom for nom, _, _ in METHODES]
+    if args.methodes is not None:
+        inconnues = [m for m in args.methodes if m not in noms]
+        if inconnues:
+            parser.error(f"méthodes inconnues : {inconnues}. Disponibles : {noms}")
+    selection = [m for m in METHODES if args.methodes is None or m[0] in args.methodes]
 
-    for nom_methode, func, k in methodes:
-        scores = []
-        temps = []
+    fichiers = sorted((INSTANCES_DIR / f"groupe_{args.groupe}").glob("instance_*.txt"))
+    if not fichiers:
+        parser.error(f"aucune instance trouvée dans le groupe {args.groupe}")
 
-        for _ in range(nb_runs):
-            t0 = time.time()
-            _, val = ils(M, func, max_iter=max_iter, k_perturb=k)
-            t1 = time.time()
-            scores.append(val)
-            temps.append(t1 - t0)
+    print(f"{'Instance':<18} | {'Méthode':<22} | {'Meilleur':>10} | {'Moyenne':>10} | {'Temps moy (s)':>13}")
+    print("-" * 85)
 
-        best_score = int(np.max(scores))
-        mean_score = round(float(np.mean(scores)), 1)
-        std_score = round(float(np.std(scores)), 1)
-        mean_time = round(float(np.mean(temps)), 3)
+    resultats = []
+    for fichier in fichiers:
+        nom_instance = fichier.name
+        M = load_instance(fichier)
 
-        print(f"{nom_instance:<18} | {nom_methode:<22} | {best_score:>10} | {mean_score:>10} | {mean_time:>13.3f}")
+        for nom_methode, famille, run_fn in selection:
+            scores = []
+            temps = []
+            for r in range(args.runs):
+                rng = np.random.default_rng(args.seed + r)
+                t0 = time.perf_counter()
+                scores.append(run_fn(M, rng, args.temps))
+                temps.append(time.perf_counter() - t0)
 
-        resultats.append({
-            "Instance": nom_instance,
-            "Methode": nom_methode,
-            "Meilleur_Score": best_score,
-            "Score_Moyen": mean_score,
-            "Ecart_Type": std_score,
-            "Temps_Moyen_s": mean_time
-        })
+            best_score = int(np.max(scores))
+            mean_score = round(float(np.mean(scores)), 1)
+            std_score = round(float(np.std(scores)), 1)
+            mean_time = round(float(np.mean(temps)), 3)
 
-# --- 6. Export en CSV  ---
-with open("resultats_benchmark.csv", "w", newline="", encoding="utf-8") as f:
-    writer = csv.DictWriter(f, fieldnames=resultats[0].keys(), delimiter=";")
-    writer.writeheader()
-    writer.writerows(resultats)
+            print(f"{nom_instance:<18} | {nom_methode:<22} | {best_score:>10} | {mean_score:>10} | {mean_time:>13.3f}")
 
-print("\nBenchmark terminé ! Résultats sauvegardés dans 'resultats_benchmark.csv'.")
+            resultats.append({
+                "Instance": nom_instance,
+                "Methode": nom_methode,
+                "Meilleur_Score": best_score,
+                "Score_Moyen": mean_score,
+                "Ecart_Type": std_score,
+                "Temps_Moyen_s": mean_time,
+                "Famille": famille,
+            })
+
+    with open(args.sortie, "w", newline="", encoding="utf-8") as f:
+        writer = csv.DictWriter(f, fieldnames=resultats[0].keys(), delimiter=";")
+        writer.writeheader()
+        writer.writerows(resultats)
+
+    print(f"\nBenchmark terminé ! Résultats sauvegardés dans '{args.sortie}'.")
+
+
+if __name__ == "__main__":
+    main()
