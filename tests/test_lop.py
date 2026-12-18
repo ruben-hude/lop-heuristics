@@ -1,6 +1,10 @@
+import sys
 import unittest
+from pathlib import Path
 
 import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from ga import genetic_algorithm
 from ils import ils

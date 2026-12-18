@@ -1,4 +1,9 @@
+import sys
+from pathlib import Path
+
 import pandas as pd
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from lop import INSTANCES_DIR, ROOT
 
@@ -7,7 +12,7 @@ sol = pd.concat(
     [pd.read_csv(f) for f in sorted(INSTANCES_DIR.glob("groupe_*/solutions.csv"))],
     ignore_index=True,
 )
-bench = pd.read_csv(ROOT / "resultats_benchmark.csv", sep=";")
+bench = pd.read_csv(ROOT / "resultats" / "resultats_benchmark.csv", sep=";")
 
 sol["Instance"] = sol["Problem"].astype(str).str.replace(".txt", "", regex=False).str.strip()
 sol["Optimum"] = sol["Bounds_min"]

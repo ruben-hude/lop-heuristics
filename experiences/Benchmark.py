@@ -1,8 +1,12 @@
 import argparse
 import csv
+import sys
 import time
+from pathlib import Path
 
 import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from lop import INSTANCES_DIR, ROOT, load_instance, perturb_circulaire, perturb_insert, perturb_swap
 from ils import ils
@@ -40,7 +44,7 @@ def main():
     parser.add_argument("--runs", type=int, default=5, help="nombre de runs par instance et méthode (défaut : 5)")
     parser.add_argument("--seed", type=int, default=42, help="graine de base ; le run r utilise seed + r")
     parser.add_argument("--methodes", nargs="+", help="noms exacts des méthodes à lancer (défaut : toutes)")
-    parser.add_argument("--sortie", default=str(ROOT / "resultats_benchmark.csv"), help="fichier CSV de sortie")
+    parser.add_argument("--sortie", default=str(ROOT / "resultats" / "resultats_benchmark.csv"), help="fichier CSV de sortie")
     args = parser.parse_args()
 
     noms = [nom for nom, _, _ in METHODES]
@@ -88,6 +92,7 @@ def main():
                 "Famille": famille,
             })
 
+    Path(args.sortie).parent.mkdir(parents=True, exist_ok=True)
     with open(args.sortie, "w", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=resultats[0].keys(), delimiter=";")
         writer.writeheader()
